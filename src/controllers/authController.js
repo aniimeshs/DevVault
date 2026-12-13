@@ -25,12 +25,9 @@ exports.login = async (req, res) => {
   try {
     const { username, password } = req.body;
 
-    const user = await User.findOne({ username });
-    if (!user) {
-      return res.status(404).json({ error: "User not found" });
-    }
-
-    const isMatch = await bcrypt.compare(password, user.password);
+    const user = await User.findOne({ username: String(username) });
+    // Same answer for an unknown user and a wrong password, so usernames can't be probed
+    const isMatch = user ? await bcrypt.compare(password, user.password) : false;
     if (!isMatch) return res.status(401).json({ error: 'Invalid credentials' });
 
     const token = createToken(user);

@@ -1,9 +1,25 @@
 const Note = require('../models/Note');
+const Project = require('../models/Project');
+
+// Fields a client may set on a note; anything else (like `user`) is ignored
+const NOTE_FIELDS = ['title', 'content', 'tags', 'project'];
+const pickFields = (body, fields) =>
+  Object.fromEntries(fields.filter((f) => body[f] !== undefined).map((f) => [f, body[f]]));
+
+// A note may only point at a project the same user owns
+const ownsProject = (projectId, userId) =>
+  Project.exists({ _id: projectId, user: userId });
+
+const escapeRegex = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Create a new note
 exports.createNote = async (req, res, next) => {
   try {
-    const note = await Note.create({ ...req.body, user: req.user.id });
+    const data = pickFields(req.body, NOTE_FIELDS);
+    if (!data.project || !(await ownsProject(data.project, req.user.id))) {
+      return res.status(400).json({ error: 'Project not found or unauthorized' });
+    }
+    const note = await Note.create({ ...data, user: req.user.id });
     res.status(201).json(note);
   } catch (err) {
     next(err);
@@ -24,7 +40,7 @@ exports.getAllNotes = async (req, res, next) => {
     }
 
     if (search) {
-      const searchRegex = new RegExp(search, 'i'); // Case-insensitive
+      const searchRegex = new RegExp(escapeRegex(String(search)), 'i'); // Case-insensitive, literal match
       query.$or = [
         { title: searchRegex },
         { content: searchRegex }
@@ -59,10 +75,14 @@ exports.getNoteById = async (req, res, next) => {
 // Update a note
 exports.updateNote = async (req, res, next) => {
   try {
+    const data = pickFields(req.body, NOTE_FIELDS);
+    if (data.project && !(await ownsProject(data.project, req.user.id))) {
+      return res.status(400).json({ error: 'Project not found or unauthorized' });
+    }
     const note = await Note.findOneAndUpdate(
       { _id: req.params.id, user: req.user.id },
-      req.body,
-      { new: true }
+      data,
+      { new: true, runValidators: true }
     );
     if (!note) return res.status(404).json({ error: 'Note not found or unauthorized' });
     res.json(note);

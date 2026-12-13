@@ -1,3 +1,4 @@
+const mongoose = require('mongoose');
 const Project = require('../models/Project');
 const Note = require('../models/Note');
 
@@ -9,7 +10,7 @@ exports.getDashboardStats = async (req, res) => {
     const totalNotes = await Note.countDocuments({ user: userId });
 
     const statusBreakdown = await Project.aggregate([
-      { $match: { user: req.user._id } },
+      { $match: { user: new mongoose.Types.ObjectId(userId) } },
       { $group: { _id: "$status", count: { $sum: 1 } } }
     ]);
 
