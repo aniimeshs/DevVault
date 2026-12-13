@@ -1,10 +1,15 @@
 const Project = require('../models/Project');
 const Note = require('../models/Note');
 
+// Fields a client may set on a project; anything else (like `user`) is ignored
+const PROJECT_FIELDS = ['title', 'description', 'techStack', 'status'];
+const pickFields = (body, fields) =>
+  Object.fromEntries(fields.filter((f) => body[f] !== undefined).map((f) => [f, body[f]]));
+
 exports.createProject = async (req, res, next) => {
   try {
     const project = await Project.create({
-      ...req.body,
+      ...pickFields(req.body, PROJECT_FIELDS),
       user: req.user.id // ✅ Attach authenticated user's ID from JWT
     });
     res.status(201).json(project);
@@ -66,7 +71,11 @@ exports.updateProject = async (req, res, next) => {
       return res.status(403).json({ error: 'You are not authorized to update this project' });
     }
 
-    const updatedProject = await Project.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const updatedProject = await Project.findByIdAndUpdate(
+      req.params.id,
+      pickFields(req.body, PROJECT_FIELDS),
+      { new: true, runValidators: true }
+    );
     res.json(updatedProject);
   } catch (err) {
     next(err);
